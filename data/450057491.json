@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "uid": "450057491",
+  "source": "github-actions-grpc",
+  "authMode": "anonymous",
+  "fetchedAt": 1796785991088,
+  "verificationRun": "https://github.com/FenLynn/tv-bilibili-probe/actions/runs/48219168823",
+  "items": [
+    {
+      "kind": "video",
+      "id": "BV1sskWzaEet",
+      "name": "【瓜达尔卡纳尔海战·5】华盛顿号力挽狂澜！日军近百枚鱼雷打不中美军战列舰？",
+      "published": 1796359764,
+      "ownerUid": "450057491"
+    },
+    {
+      "kind": "video",
+      "id": "BV1RTn96fEBy",
+      "name": "【瓜达尔卡纳尔海战·4】日本海军最后一搏，联合舰队二把手救场",
+      "published": 1793002032,
+      "ownerUid": "450057491"
+    }
+  ]
+}

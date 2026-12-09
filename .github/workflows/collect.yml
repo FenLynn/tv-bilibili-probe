@@ -1,0 +1,34 @@
+name: Collect public uploads
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 0,12 * * *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: anonymous-bilibili-probe
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: macos-15
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test test/*.test.mjs
+      - name: Collect and verify anonymous public metadata
+        id: collect
+        run: node scripts/collect.mjs
+      - name: Publish verified snapshot
+        if: steps.collect.outputs.updated == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/publish.mjs

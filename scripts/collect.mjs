@@ -1,0 +1,36 @@
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { pathToFileURL } from 'node:url'
+import { UID } from './probe.mjs'
+import { runRoutes } from './routes.mjs'
+import { fetchDynamics } from './grpc.mjs'
+
+export function buildSnapshot(result, previous, now = Date.now(), runId = '') {
+  const route = result.routes?.find(value => value.name === 'grpc-video-dynamics' && value.passed)
+  const fetchedAt = Date.parse(result.checkedAt)
+  if (result.runtime !== 'github-actions' || result.cookieUsed !== false || !result.passed || !route || !route.items?.length || route.ownerVerification?.uid !== UID || !Number.isSafeInteger(fetchedAt) || fetchedAt > now + 300000) throw Error('No verified cloud result; previous snapshot retained')
+  const merged = new Map()
+  for (const item of [...(previous?.uid === UID ? previous.items || [] : []), ...route.items]) {
+    if (item.ownerUid !== UID || !/^BV[0-9A-Za-z]{10}$/.test(item.id) || typeof item.name !== 'string' || !item.name.trim() || !Number.isSafeInteger(item.published) || item.published <= 0 || item.published * 1000 > now + 300000) throw Error('Invalid snapshot item')
+    merged.set(item.id, { kind: 'video', id: item.id, name: item.name.trim().slice(0, 200), published: item.published, ownerUid: UID })
+  }
+  const items = [...merged.values()].sort((a, b) => b.published - a.published || a.id.localeCompare(b.id)).slice(0, 12)
+  return { schemaVersion: 1, uid: UID, source: 'github-actions-grpc', authMode: 'anonymous', fetchedAt, verificationRun: /^\d+$/.test(runId) ? `https://github.com/FenLynn/tv-bilibili-probe/actions/runs/${runId}` : '', items }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  let updated = false
+  try {
+    const file = `data/${UID}.json`, previous = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null
+    const result = await runRoutes(fetch, fetchDynamics, 'grpc')
+    const snapshot = buildSnapshot(result, previous, Date.now(), process.env.GITHUB_RUN_ID || '')
+    mkdirSync('data', { recursive: true })
+    writeFileSync(file, JSON.stringify(snapshot, null, 2) + '\n')
+    updated = true
+    console.log(JSON.stringify({ updated, count: snapshot.items.length, latest: snapshot.items[0], cookieUsed: false }))
+  } catch (error) {
+    console.log('::warning::Anonymous collection did not produce a verified snapshot; previous data retained.')
+    console.log(JSON.stringify({ updated: false, error: error.message, cookieUsed: false }))
+  }
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `updated=${updated}\n`)
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Public upload snapshot\n\n${updated ? 'Verified snapshot ready for publication.' : 'No verified update; previous snapshot retained.'}\n\nNo Cookie or automatic retries.\n`)
+}

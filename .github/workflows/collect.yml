@@ -2,6 +2,11 @@ name: Collect public uploads
 
 on:
   workflow_dispatch:
+    inputs:
+      publish_saved_snapshot:
+        description: Verify publishing with the existing verified snapshot, without a Bilibili request
+        type: boolean
+        default: false
   schedule:
     - cron: '23 0,12 * * *'
 
@@ -26,9 +31,10 @@ jobs:
       - run: node --test test/*.test.mjs
       - name: Collect and verify anonymous public metadata
         id: collect
+        if: inputs.publish_saved_snapshot != true
         run: node scripts/collect.mjs
       - name: Publish verified snapshot
-        if: steps.collect.outputs.updated == 'true'
+        if: steps.collect.outputs.updated == 'true' || (github.event_name == 'workflow_dispatch' && inputs.publish_saved_snapshot == true)
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/publish.mjs

@@ -43,6 +43,19 @@ const first = (fields, n) => fields.get(n)?.[0]
 const message = (fields, n) => decodeFields(first(fields, n) || Buffer.alloc(0))
 const text = (fields, n) => first(fields, n)?.toString('utf8') || ''
 
+export function aidToBvid(value) {
+  // BAC docs/misc/bvid_desc.md: current 51-bit public AV/BV encoding.
+  const aid = BigInt(value), limit = 1n << 51n
+  if (aid <= 0n || aid >= limit) throw Error('Invalid aid')
+  const alphabet = 'FcwAPNKTMug3GV5Lj7EJnHpWsx4tb8haYeviqBz6rkCy12mUSDQX9RdoZf'
+  let encoded = (aid | limit) ^ 23442827791579n
+  const chars = Array.from('BV1000000000')
+  for (let index = 11; index >= 3; index--) { chars[index] = alphabet[Number(encoded % 58n)]; encoded /= 58n }
+  ;[chars[3], chars[9]] = [chars[9], chars[3]]
+  ;[chars[4], chars[7]] = [chars[7], chars[4]]
+  return chars.join('')
+}
+
 export function parseDynamics(bytes, uid) {
   const items = [], seen = new Set(), response = decodeFields(bytes)
   for (const raw of response.get(1) || []) {
@@ -55,15 +68,29 @@ export function parseDynamics(bytes, uid) {
     const author = message(authorModule, 2)
     if (String(first(author, 1)) !== uid || first(author, 13) === 1n) continue
     const archive = message(message(dynamicModule, 5), 2)
-    const id = text(archive, 26), title = text(archive, 1)
+    const aid = first(archive, 7), title = text(archive, 1)
+    const id = text(archive, 26) || (aid ? aidToBvid(aid) : '')
     if (!/^BV[0-9A-Za-z]{10}$/.test(id) || !title || seen.has(id)) continue
     seen.add(id)
-    items.push({ id, name: title, ownerUid: uid, timeLabel: text(author, 2), aid: String(first(archive, 7) || '') })
+    items.push({ id, name: title, ownerUid: uid, timeLabel: text(author, 2), aid: String(aid || '') })
   }
   return items.slice(0, 12)
 }
 
-export async function fetchDynamics(uid, diagnostics) {
+export function summarizeDynamics(bytes, uid) {
+  const response = decodeFields(bytes), cards = (response.get(1) || []).filter(Buffer.isBuffer).map(decodeFields)
+  const types = {}, owners = new Set()
+  for (const card of cards) {
+    const type = String(first(card, 1) ?? 'missing'); types[type] = (types[type] || 0) + 1
+    for (const raw of card.get(3) || []) {
+      const module = decodeFields(raw)
+      if (module.has(2)) owners.add(String(first(message(module, 2), 1) ?? 'missing'))
+    }
+  }
+  return { bytes: bytes.length, fields: [...response.keys()], cards: cards.length, types, authorUids: [...owners], requestedOwnerPresent: owners.has(uid) }
+}
+
+export async function fetchDynamics(uid, diagnostics, { onPayload } = {}) {
   const step = { stage: 'grpc-dynamics', cookieUsed: false, accessKeyUsed: false, certificateValidation: true }
   diagnostics.push(step)
   const buvid = 'XX' + randomBytes(18).toString('hex').toUpperCase().slice(0, 35)
@@ -88,7 +115,7 @@ export async function fetchDynamics(uid, diagnostics) {
         'x-bili-metadata-bin': metadata.toString('base64'), 'x-bili-device-bin': device.toString('base64'),
         'x-bili-locale-bin': bytesField(4, 'Asia/Shanghai').toString('base64'),
         'x-bili-network-bin': numberField(1, 1).toString('base64'), buvid,
-        'user-agent': 'bilibili-android/8.3.0 grpc-node-public-upload-probe'
+        'user-agent': 'Dalvik/2.1.0 (Linux; U; Android 12; M2007J3SC Build/SKQ1.211006.001) 8.3.0 os/android model/M2007J3SC mobi_app/android build/8030200 channel/master innerVer/8030210 osVer/12 network/2 grpc-java-cronet/1.36.1'
       })
       stream.on('response', value => { headers = value; step.http = Number(value[':status']) })
       stream.on('trailers', value => { trailers = value })
@@ -109,6 +136,8 @@ export async function fetchDynamics(uid, diagnostics) {
       stream.end(Buffer.concat([envelope, request]))
     })
   })
+  step.responseShape = summarizeDynamics(payload, uid)
+  onPayload?.(payload)
   const items = parseDynamics(payload, uid)
   if (!items.length) throw Error('No target-owned video dynamics returned')
   return items

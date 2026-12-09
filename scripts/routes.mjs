@@ -31,7 +31,7 @@ export function normalizeWbi(data) {
   return items.sort((a, b) => b.published - a.published).slice(0, 12)
 }
 
-export async function runRoutes(fetcher = fetch, grpcFetcher = fetchDynamics) {
+export async function runRoutes(fetcher = fetch, grpcFetcher = fetchDynamics, routeName = 'all') {
   const result = { checkedAt: new Date().toISOString(), runtime: process.env.GITHUB_ACTIONS === 'true' ? 'github-actions' : 'local', uid: UID, cookieUsed: false, accessKeyUsed: false, passed: false, routes: [] }
   const details = new Map()
   const routes = [
@@ -43,7 +43,8 @@ export async function runRoutes(fetcher = fetch, grpcFetcher = fetchDynamics) {
     }],
     ['grpc-video-dynamics', diagnostics => grpcFetcher(UID, diagnostics)]
   ]
-  for (const [name, collect] of routes) {
+  if (!['all', 'grpc'].includes(routeName)) throw Error('Unsupported route selection')
+  for (const [name, collect] of routes.filter(([name]) => routeName === 'all' || name === 'grpc-video-dynamics')) {
     const route = { name, passed: false, readSucceeded: false, diagnostics: [] }; result.routes.push(route)
     try {
       const items = await collect(route.diagnostics)
@@ -65,7 +66,7 @@ export async function runRoutes(fetcher = fetch, grpcFetcher = fetchDynamics) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const result = await runRoutes()
+  const result = await runRoutes(fetch, fetchDynamics, process.env.PROBE_ROUTE || 'all')
   mkdirSync('results', { recursive: true })
   writeFileSync('results/routes.json', JSON.stringify(result, null, 2) + '\n')
   console.log('PROBE_RESULT=' + JSON.stringify(result))

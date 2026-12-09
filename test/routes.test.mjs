@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { bytesField, numberField, decodeFields, parseDynamics } from '../scripts/grpc.mjs'
+import { bytesField, numberField, decodeFields, parseDynamics, aidToBvid } from '../scripts/grpc.mjs'
 import { normalizeApp, normalizeWbi, runRoutes, signWbi } from '../scripts/routes.mjs'
 import { UID } from '../scripts/probe.mjs'
 
@@ -32,6 +32,16 @@ test('gRPC extraction excludes forwards, pinned cards and other authors', () => 
   const items = parseDynamics(Buffer.concat([card(UID, 1), card(123), card(UID, 2, true), card(UID)]), UID)
   assert.equal(items.length, 1)
   assert.equal(items[0].ownerUid, UID)
+})
+test('supports AV-only gRPC cards using independently known AV/BV pairs', () => {
+  assert.equal(aidToBvid(170001), 'BV17x411w7KC')
+  assert.equal(aidToBvid(117726194439478n), 'BV1sskWzaEet')
+  assert.equal(aidToBvid(117505959923842n), 'BV1RTn96fEBy')
+  const author = bytesField(3, bytesField(2, numberField(1, UID)))
+  const archive = Buffer.concat([bytesField(1, video.title), numberField(7, 117726194439478n)])
+  const dynamic = bytesField(3, bytesField(5, bytesField(2, archive)))
+  const payload = bytesField(1, Buffer.concat([numberField(1, 2), author, dynamic]))
+  assert.equal(parseDynamics(payload, UID)[0].id, video.bvid)
 })
 test('route comparison attempts each protocol once and never adds credentials', async () => {
   let calls = 0, grpcCalls = 0

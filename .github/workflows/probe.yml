@@ -2,6 +2,12 @@ name: Anonymous Bilibili probe
 
 on:
   workflow_dispatch:
+    inputs:
+      route:
+        description: Protocols to compare
+        type: choice
+        default: all
+        options: [all, grpc]
 
 permissions:
   contents: read
@@ -24,4 +30,6 @@ jobs:
       - name: Test response validation
         run: node --test test/*.test.mjs
       - name: Read public uploads without Cookie
+        env:
+          PROBE_ROUTE: ${{ inputs.route }}
         run: node scripts/routes.mjs

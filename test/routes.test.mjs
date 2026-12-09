@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { bytesField, numberField, decodeFields, parseDynamics, aidToBvid } from '../scripts/grpc.mjs'
+import { bytesField, numberField, decodeFields, parseDynamics, aidToBvid, parseVideoDetails } from '../scripts/grpc.mjs'
 import { normalizeApp, normalizeWbi, runRoutes, signWbi } from '../scripts/routes.mjs'
 import { UID } from '../scripts/probe.mjs'
 
@@ -23,7 +23,7 @@ test('protobuf decoder rejects truncated input and preserves 64-bit values', () 
   assert.equal(decodeFields(numberField(1, 9007199254740993n)).get(1)[0], 9007199254740993n)
   assert.throws(() => decodeFields(Buffer.from([10, 8, 1])))
 })
-test('gRPC extraction excludes forwards, pinned cards and other authors', () => {
+test('gRPC extraction excludes forwards and other authors, retaining pinned identity', () => {
   const card = (uid, type = 2, pinned = false) => {
     const author = Buffer.concat([numberField(1, uid), bytesField(2, '12-04'), numberField(13, pinned ? 1 : 0)])
     const archive = Buffer.concat([bytesField(1, video.title), bytesField(26, video.bvid)])
@@ -32,6 +32,15 @@ test('gRPC extraction excludes forwards, pinned cards and other authors', () => 
   const items = parseDynamics(Buffer.concat([card(UID, 1), card(123), card(UID, 2, true), card(UID)]), UID)
   assert.equal(items.length, 1)
   assert.equal(items[0].ownerUid, UID)
+  assert.equal(items[0].pinned, true)
+})
+test('gRPC details preserve verified owner and publication time', () => {
+  const owner = Buffer.concat([numberField(1, UID), bytesField(2, '新雨_Paul')])
+  const arc = Buffer.concat([numberField(1, 117726194439478n), bytesField(7, video.title), numberField(8, video.ctime), bytesField(22, owner)])
+  const parsed = parseVideoDetails(Buffer.concat([bytesField(1, arc), bytesField(14, video.bvid)]))
+  assert.equal(parsed.data.owner.mid, UID)
+  assert.equal(parsed.data.pubdate, video.ctime)
+  assert.equal(parsed.data.bvid, video.bvid)
 })
 test('supports AV-only gRPC cards using independently known AV/BV pairs', () => {
   assert.equal(aidToBvid(170001), 'BV17x411w7KC')
@@ -53,4 +62,16 @@ test('route comparison attempts each protocol once and never adds credentials', 
   assert.equal(calls, 2)
   assert.equal(grpcCalls, 1)
   assert.equal(result.routes.length, 3)
+})
+test('gRPC uses real video-detail dates to sort pinned and ordinary uploads', async () => {
+  const ordinary = 'BV1upsA6HEwR'
+  const result = await runRoutes(async () => { throw Error('Web endpoint must not be called') }, async () => [{id:video.bvid,name:'Pinned',ownerUid:UID,pinned:true},{id:ordinary,name:'New ordinary',ownerUid:UID,pinned:false}], 'grpc', async id => ({code:0,data:{bvid:id,pubdate:video.ctime+(id===ordinary?1000:0),title:id,owner:{mid:UID,name:'Verified public name'}}}))
+  assert.equal(result.passed, true)
+  assert.equal(result.routes[0].items[0].id, ordinary)
+  assert.equal(result.routes[0].ownerVerification.name, 'Verified public name')
+})
+test('gRPC refuses a foreign detail owner even if the dynamic card matches', async () => {
+  const result = await runRoutes(async () => { throw Error('Web endpoint must not be called') }, async () => [{id:video.bvid,name:'Video',ownerUid:UID}], 'grpc', async id => ({code:0,data:{bvid:id,pubdate:video.ctime,owner:{mid:'123'}}}))
+  assert.equal(result.passed, false)
+  assert.match(result.routes[0].error, /does not confirm/)
 })

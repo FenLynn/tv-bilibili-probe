@@ -66,13 +66,13 @@ export function parseDynamics(bytes, uid) {
     const dynamicModule = modules.find(item => item.has(5))
     if (!authorModule || !dynamicModule) continue
     const author = message(authorModule, 2)
-    if (String(first(author, 1)) !== uid || first(author, 13) === 1n) continue
+    if (String(first(author, 1)) !== uid) continue
     const archive = message(message(dynamicModule, 5), 2)
     const aid = first(archive, 7), title = text(archive, 1)
     const id = text(archive, 26) || (aid ? aidToBvid(aid) : '')
     if (!/^BV[0-9A-Za-z]{10}$/.test(id) || !title || seen.has(id)) continue
     seen.add(id)
-    items.push({ id, name: title, ownerUid: uid, timeLabel: text(author, 2), aid: String(aid || '') })
+    items.push({ id, name: title, ownerUid: uid, timeLabel: text(author, 2), aid: String(aid || ''), pinned: first(author, 13) === 1n })
   }
   return items.slice(0, 12)
 }
@@ -97,15 +97,21 @@ export function summarizeDynamics(bytes, uid) {
   return { bytes: bytes.length, fields: [...response.keys()], cards: cards.length, types, authorUids: [...owners], requestedOwnerPresent: owners.has(uid), hasMore: first(response, 3) === 1n, videoCards }
 }
 
-export async function fetchDynamics(uid, diagnostics, { onPayload } = {}) {
+function anonymousHeaders() {
   const buvid = 'XX' + randomBytes(18).toString('hex').toUpperCase().slice(0, 35)
   const metadata = Buffer.concat([bytesField(2, 'android'), bytesField(3, 'phone'), numberField(4, 8030200), bytesField(5, 'bili'), bytesField(6, buvid), bytesField(7, 'android')])
   const device = Buffer.concat([numberField(2, 8030200), bytesField(3, buvid), bytesField(4, 'android'), bytesField(5, 'android'), bytesField(6, 'phone'), bytesField(7, 'bili')])
-  let cursor = ''
-  for (let page = 1; page <= 3; page++) {
-  const step = { stage: 'grpc-dynamics', page, cookieUsed: false, accessKeyUsed: false, certificateValidation: true }
-  diagnostics.push(step)
-  const request = Buffer.concat([numberField(1, uid), ...(cursor ? [bytesField(2, cursor)] : [])]), envelope = Buffer.alloc(5)
+  return {
+    'content-type': 'application/grpc', te: 'trailers', 'grpc-accept-encoding': 'gzip',
+    'x-bili-metadata-bin': metadata.toString('base64'), 'x-bili-device-bin': device.toString('base64'),
+    'x-bili-locale-bin': bytesField(4, 'Asia/Shanghai').toString('base64'),
+    'x-bili-network-bin': numberField(1, 1).toString('base64'), buvid,
+    'user-agent': 'Dalvik/2.1.0 (Linux; U; Android 12; M2007J3SC Build/SKQ1.211006.001) 8.3.0 os/android model/M2007J3SC mobi_app/android build/8030200 channel/master innerVer/8030210 osVer/12 network/2 grpc-java-cronet/1.36.1'
+  }
+}
+
+async function requestGrpc(path, request, step, requestHeaders = anonymousHeaders()) {
+  const envelope = Buffer.alloc(5)
   envelope.writeUInt32BE(request.length, 1)
   const payload = await new Promise((resolve, reject) => {
     const session = connect('https://grpc.biliapi.net', { rejectUnauthorized: true })
@@ -118,14 +124,7 @@ export async function fetchDynamics(uid, diagnostics, { onPayload } = {}) {
     const timer = setTimeout(() => finish(Error('gRPC timeout')), 12000)
     session.on('error', error => finish(error))
     session.once('connect', () => {
-      stream = session.request({
-        ':method': 'POST', ':path': '/bilibili.app.dynamic.v2.Dynamic/DynSpace',
-        'content-type': 'application/grpc', te: 'trailers', 'grpc-accept-encoding': 'gzip',
-        'x-bili-metadata-bin': metadata.toString('base64'), 'x-bili-device-bin': device.toString('base64'),
-        'x-bili-locale-bin': bytesField(4, 'Asia/Shanghai').toString('base64'),
-        'x-bili-network-bin': numberField(1, 1).toString('base64'), buvid,
-        'user-agent': 'Dalvik/2.1.0 (Linux; U; Android 12; M2007J3SC Build/SKQ1.211006.001) 8.3.0 os/android model/M2007J3SC mobi_app/android build/8030200 channel/master innerVer/8030210 osVer/12 network/2 grpc-java-cronet/1.36.1'
-      })
+      stream = session.request({ ...requestHeaders, ':method': 'POST', ':path': path })
       stream.on('response', value => { headers = value; step.http = Number(value[':status']) })
       stream.on('trailers', value => { trailers = value })
       stream.on('error', error => finish(error))
@@ -145,13 +144,40 @@ export async function fetchDynamics(uid, diagnostics, { onPayload } = {}) {
       stream.end(Buffer.concat([envelope, request]))
     })
   })
-  step.responseShape = summarizeDynamics(payload, uid)
-  onPayload?.(payload)
-  const items = parseDynamics(payload, uid)
-  if (items.length) return items
-  const response = decodeFields(payload), next = text(response, 2)
-  if (first(response, 3) !== 1n || !next || next === cursor || next.length > 128) break
-  cursor = next
+  return payload
+}
+
+export async function fetchDynamics(uid, diagnostics, { onPayload } = {}) {
+  let cursor = ''
+  const headers = anonymousHeaders(), collected = new Map()
+  for (let page = 1; page <= 3; page++) {
+    const step = { stage: 'grpc-dynamics', page, cookieUsed: false, accessKeyUsed: false, certificateValidation: true }
+    diagnostics.push(step)
+    const request = Buffer.concat([numberField(1, uid), numberField(5, page), ...(cursor ? [bytesField(2, cursor)] : [])])
+    const payload = await requestGrpc('/bilibili.app.dynamic.v2.Dynamic/DynSpace', request, step, headers)
+    step.responseShape = summarizeDynamics(payload, uid)
+    onPayload?.(payload)
+    const items = parseDynamics(payload, uid)
+    for (const item of items) collected.set(item.id, item)
+    if (items.some(item => !item.pinned)) break
+    const response = decodeFields(payload), next = text(response, 2)
+    if (first(response, 3) !== 1n || !next || next === cursor || next.length > 128) break
+    cursor = next
   }
-  throw Error('No target-owned non-pinned video dynamics returned in at most three pages')
+  if (!collected.size) throw Error('No target-owned public video dynamics returned in at most three pages')
+  return [...collected.values()].slice(0, 12)
+}
+
+export function parseVideoDetails(payload) {
+  const response = decodeFields(payload), arc = message(response, 1), author = message(arc, 22)
+  const aid = first(arc, 1)
+  return { code: 0, data: { bvid: text(response, 14) || (aid ? aidToBvid(aid) : ''), aid: String(aid || ''), title: text(arc, 7), pubdate: Number(first(arc, 8) || 0n), owner: { mid: String(first(author, 1) || ''), name: text(author, 2) } } }
+}
+
+export async function fetchVideoDetails(id, diagnostics) {
+  if (!/^BV[0-9A-Za-z]{10}$/.test(id)) throw Error('Invalid video ID')
+  const step = { stage: 'grpc-video-details', cookieUsed: false, accessKeyUsed: false, certificateValidation: true }
+  diagnostics.push(step)
+  const payload = await requestGrpc('/bilibili.app.view.v1.View/View', bytesField(2, id), step)
+  return parseVideoDetails(payload)
 }

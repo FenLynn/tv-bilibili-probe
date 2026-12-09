@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { UID, readJson, verifyOwner } from './probe.mjs'
-import { fetchDynamics } from './grpc.mjs'
+import { fetchDynamics, fetchVideoDetails } from './grpc.mjs'
 
 const mixin = [46,47,18,2,53,8,23,32,15,50,10,31,58,3,45,35,27,43,5,49,33,9,42,19,29,28,14,39,12,38,41,13,37,48,7,16,24,55,40,61,26,17,0,1,60,51,30,4,22,25,54,21,56,59,6,63,57,62,11,36,20,34,44,52]
 export function signWbi(values, nav, now = Date.now()) {
@@ -31,7 +31,7 @@ export function normalizeWbi(data) {
   return items.sort((a, b) => b.published - a.published).slice(0, 12)
 }
 
-export async function runRoutes(fetcher = fetch, grpcFetcher = fetchDynamics, routeName = 'all') {
+export async function runRoutes(fetcher = fetch, grpcFetcher = fetchDynamics, routeName = 'all', detailFetcher = fetchVideoDetails) {
   const result = { checkedAt: new Date().toISOString(), runtime: process.env.GITHUB_ACTIONS === 'true' ? 'github-actions' : 'local', uid: UID, cookieUsed: false, accessKeyUsed: false, passed: false, routes: [] }
   const details = new Map()
   const routes = [
@@ -52,6 +52,19 @@ export async function runRoutes(fetcher = fetch, grpcFetcher = fetchDynamics, ro
       if (new Set(items.map(item => item.id)).size !== items.length) throw Error('Duplicate video IDs')
       route.readSucceeded = true; route.count = items.length; route.items = items
       if (name === 'grpc-video-dynamics') route.semantics = 'Target-owned video dynamics; may include livestream replays'
+      if (name === 'grpc-video-dynamics') {
+        // A pinned video can be older than an ordinary card: use verified dates,
+        // and never fabricate publication dates from relative display labels.
+        for (const item of items) {
+          const detail = await detailFetcher(item.id, route.diagnostics)
+          verifyOwner(detail, { id: item.id, published: detail.data?.pubdate })
+          if (!Number.isSafeInteger(detail.data.pubdate) || detail.data.pubdate <= 0 || detail.data.pubdate * 1000 > Date.now() + 300000) throw Error('Invalid gRPC video publication time')
+          item.published = detail.data.pubdate
+          item.name = detail.data.title || item.name
+          details.set(item.id, Promise.resolve(detail))
+        }
+        items.sort((a, b) => b.published - a.published)
+      }
       const latest = items[0]
       if (!details.has(latest.id)) details.set(latest.id, readJson(`https://api.bilibili.com/x/web-interface/wbi/view?bvid=${latest.id}`, 'latest-owner-and-date', route.diagnostics, fetcher))
       const detail = await details.get(latest.id)

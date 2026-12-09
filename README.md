@@ -13,3 +13,11 @@ node --test test/probe.test.mjs
 ```
 
 只有云端投稿列表和视频详情都核验通过，才考虑后续接入。
+
+## 实测结果
+
+2026-12-09，标准 Ubuntu runner 的校验测试通过；匿名投稿请求返回 **HTTP 412**，脚本立即停止，未请求视频详情，也未自动重试。此次未满足接入 TV 的条件。
+
+[查看本次真实运行记录](https://github.com/FenLynn/tv-bilibili-probe/actions/runs/48194944689)
+
+此结果只说明本次匿名投稿接口在该 runner 上受到限制，不代表所有匿名接口或所有云端出口均不可用。

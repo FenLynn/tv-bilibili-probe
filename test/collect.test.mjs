@@ -16,3 +16,9 @@ test('snapshot merges verified history, deduplicates IDs and uses real publicati
 test('failed, empty, local, future and foreign-owner results cannot replace a good snapshot', () => {
   for (const change of [{ passed: false }, { runtime: 'local' }, { checkedAt: new Date(now + 600000).toISOString() }, { routes: [] }, { routes: [{ ...result.routes[0], items: [{ ...item, ownerUid: '123' }] }] }]) assert.throws(() => buildSnapshot({ ...result, ...change }, null, now))
 })
+test('collection metadata cannot erase a known exclusive label',()=>{
+  const previous={uid:UID,items:[{...item,exclusive:true}]}
+  assert.equal(buildSnapshot(result,previous,now).items[0].exclusive,true)
+  const titled={...result,routes:[{...result.routes[0],items:[{...item,name:'【直播回放】充电专属直播'}]}]}
+  assert.equal(buildSnapshot(titled,null,now).items[0].exclusive,true)
+})

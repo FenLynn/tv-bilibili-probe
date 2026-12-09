@@ -82,5 +82,5 @@ test('gRPC uses real video-detail dates to sort pinned and ordinary uploads', as
 test('gRPC refuses a foreign detail owner even if the dynamic card matches', async () => {
   const result = await runRoutes(async () => { throw Error('Web endpoint must not be called') }, async () => [{id:video.bvid,name:'Video',ownerUid:UID}], 'grpc', async id => ({code:0,data:{bvid:id,pubdate:video.ctime,owner:{mid:'123'}}}))
   assert.equal(result.passed, false)
-  assert.match(result.routes[0].error, /does not confirm/)
+  assert.match(result.routes[0].skipped[0].error, /does not confirm/)
 })

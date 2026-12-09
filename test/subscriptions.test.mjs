@@ -1,12 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {collectionUids} from '../scripts/subscriptions.mjs'
+import {collectionUids,addedUids} from '../scripts/subscriptions.mjs'
 import {runRoutes} from '../scripts/routes.mjs'
 import {buildSnapshot} from '../scripts/collect.mjs'
 test('registry and manual inputs accept only bounded unique owner IDs',()=>{
   assert.deepEqual(collectionUids({schemaVersion:1,uids:['450057491','946974','946974']}),['450057491','946974'])
   assert.deepEqual(collectionUids({schemaVersion:1,uids:[]}),[])
   for(const value of ['0','../secrets','1,https://example.com','1,'])assert.throws(()=>collectionUids({schemaVersion:1,uids:[]},value))
+  assert.deepEqual(addedUids({schemaVersion:1,uids:['2','3']},{schemaVersion:1,uids:['1','2']}),['3'])
+  assert.deepEqual(addedUids({schemaVersion:1,uids:['2']},{schemaVersion:1,uids:['1','2']}),[])
 })
 test('additional owners use their own verified metadata without Paul-specific date or owner assumptions',async()=>{
   const uid='946974',id='BV1Qh411j7FK',published=1700000000

@@ -1,6 +1,9 @@
 name: Collect public uploads
 
 on:
+  push:
+    branches: [main]
+    paths: [subscriptions.json]
   workflow_dispatch:
     inputs:
       uids:
@@ -30,6 +33,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:

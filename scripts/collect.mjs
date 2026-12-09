@@ -11,9 +11,9 @@ export function buildSnapshot(result, previous, now = Date.now(), runId = '') {
   const merged = new Map()
   for (const item of [...(previous?.uid === UID ? previous.items || [] : []), ...route.items]) {
     if (item.ownerUid !== UID || !/^BV[0-9A-Za-z]{10}$/.test(item.id) || typeof item.name !== 'string' || !item.name.trim() || !Number.isSafeInteger(item.published) || item.published <= 0 || item.published * 1000 > now + 300000) throw Error('Invalid snapshot item')
-    merged.set(item.id, { kind: 'video', id: item.id, name: item.name.trim().slice(0, 200), published: item.published, ownerUid: UID })
+    merged.set(item.id, { kind: 'video', id: item.id, name: item.name.trim().slice(0, 200), published: item.published, ownerUid: UID, exclusive: item.exclusive === true })
   }
-  const items = [...merged.values()].sort((a, b) => b.published - a.published || a.id.localeCompare(b.id)).slice(0, 12)
+  const items = [...merged.values()].sort((a, b) => b.published - a.published || a.id.localeCompare(b.id)).slice(0, 60)
   return { schemaVersion: 1, uid: UID, source: 'github-actions-grpc', authMode: 'anonymous', fetchedAt, verificationRun: /^\d+$/.test(runId) ? `https://github.com/FenLynn/tv-bilibili-probe/actions/runs/${runId}` : '', items }
 }
 

@@ -51,18 +51,28 @@ export async function runRoutes(fetcher = fetch, grpcFetcher = fetchDynamics, ro
       if (!items.length || items.some(item => !/^BV[0-9A-Za-z]{10}$/.test(item.id))) throw Error('Invalid video IDs')
       if (new Set(items.map(item => item.id)).size !== items.length) throw Error('Duplicate video IDs')
       route.readSucceeded = true; route.count = items.length; route.items = items
+      route.coverage = items.coverage
       if (name === 'grpc-video-dynamics') route.semantics = 'Target-owned video dynamics; may include livestream replays'
       if (name === 'grpc-video-dynamics') {
         // A pinned video can be older than an ordinary card: use verified dates,
         // and never fabricate publication dates from relative display labels.
+        const verified = [], started = Date.now()
+        route.skipped = []
         for (const item of items) {
+          if (Date.now() - started > 120000) { route.partial = true; break }
+          try {
           const detail = await detailFetcher(item.id, route.diagnostics)
           verifyOwner(detail, { id: item.id, published: detail.data?.pubdate })
           if (!Number.isSafeInteger(detail.data.pubdate) || detail.data.pubdate <= 0 || detail.data.pubdate * 1000 > Date.now() + 300000) throw Error('Invalid gRPC video publication time')
           item.published = detail.data.pubdate
           item.name = detail.data.title || item.name
           details.set(item.id, Promise.resolve(detail))
+          verified.push(item)
+          } catch (error) { route.skipped.push({ id: item.id, error: error.message }); route.partial = true }
         }
+        if (!verified.length) throw Error('No video metadata could be independently verified')
+        items.splice(0, items.length, ...verified)
+        route.count = items.length
         items.sort((a, b) => b.published - a.published)
       }
       const latest = items[0]
@@ -74,7 +84,7 @@ export async function runRoutes(fetcher = fetch, grpcFetcher = fetchDynamics, ro
       route.passed = true
     } catch (error) { route.error = error.message }
   }
-  result.passed = result.routes.some(route => route.passed)
+    result.passed = result.routes.some(route => route.passed)
   return result
 }
 

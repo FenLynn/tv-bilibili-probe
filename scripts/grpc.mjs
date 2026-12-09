@@ -67,12 +67,14 @@ export function parseDynamics(bytes, uid) {
     if (!authorModule || !dynamicModule) continue
     const author = message(authorModule, 2)
     if (String(first(author, 1)) !== uid) continue
-    const archive = message(message(dynamicModule, 5), 2)
-    const aid = first(archive, 7), title = text(archive, 1)
+    const dynamic = message(dynamicModule, 5), exclusive = dynamic.has(20)
+    const wrapper = exclusive ? message(dynamic, 20) : null
+    const archive = exclusive ? message(wrapper, 1) : message(dynamic, 2)
+    const aid = first(archive, 7), title = text(archive, 1) || (wrapper && text(wrapper, 10)) || (exclusive ? '充电专属视频' : '')
     const id = text(archive, 26) || (aid ? aidToBvid(aid) : '')
     if (!/^BV[0-9A-Za-z]{10}$/.test(id) || !title || seen.has(id)) continue
     seen.add(id)
-    items.push({ id, name: title, ownerUid: uid, timeLabel: text(author, 2), aid: String(aid || ''), pinned: first(author, 13) === 1n })
+    items.push({ id, name: title, ownerUid: uid, timeLabel: text(author, 2), aid: String(aid || ''), pinned: first(author, 13) === 1n, exclusive })
   }
   return items.slice(0, 12)
 }
@@ -147,25 +149,30 @@ async function requestGrpc(path, request, step, requestHeaders = anonymousHeader
   return payload
 }
 
-export async function fetchDynamics(uid, diagnostics, { onPayload } = {}) {
+export async function fetchDynamics(uid, diagnostics, { onPayload, maxPages = 8, target = 30 } = {}) {
   let cursor = ''
+  let hasMore = false, pages = 0
   const headers = anonymousHeaders(), collected = new Map()
-  for (let page = 1; page <= 3; page++) {
+  for (let page = 1; page <= Math.min(8, maxPages); page++) {
     const step = { stage: 'grpc-dynamics', page, cookieUsed: false, accessKeyUsed: false, certificateValidation: true }
     diagnostics.push(step)
     const request = Buffer.concat([numberField(1, uid), numberField(5, page), ...(cursor ? [bytesField(2, cursor)] : [])])
     const payload = await requestGrpc('/bilibili.app.dynamic.v2.Dynamic/DynSpace', request, step, headers)
+    pages = page
     step.responseShape = summarizeDynamics(payload, uid)
     onPayload?.(payload)
     const items = parseDynamics(payload, uid)
     for (const item of items) collected.set(item.id, item)
-    if (items.some(item => !item.pinned)) break
     const response = decodeFields(payload), next = text(response, 2)
+    hasMore = first(response, 3) === 1n
+    if (collected.size >= target) break
     if (first(response, 3) !== 1n || !next || next === cursor || next.length > 128) break
     cursor = next
   }
-  if (!collected.size) throw Error('No target-owned public video dynamics returned in at most three pages')
-  return [...collected.values()].slice(0, 12)
+  if (!collected.size) throw Error('No target-owned video metadata returned')
+  const items = [...collected.values()].slice(0, 30)
+  items.coverage = { pages, hasMore }
+  return items
 }
 
 export function parseVideoDetails(payload) {

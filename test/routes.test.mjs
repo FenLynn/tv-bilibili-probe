@@ -52,6 +52,15 @@ test('supports AV-only gRPC cards using independently known AV/BV pairs', () => 
   const payload = bytesField(1, Buffer.concat([numberField(1, 2), author, dynamic]))
   assert.equal(parseDynamics(payload, UID)[0].id, video.bvid)
 })
+test('includes publicly visible exclusive-video metadata without treating it as free content', () => {
+  const author = bytesField(3, bytesField(2, numberField(1, UID)))
+  const archive = Buffer.concat([bytesField(1, video.title), numberField(7, 117726194439478n)])
+  const dynamic = bytesField(3, bytesField(5, bytesField(20, bytesField(1, archive))))
+  const payload = bytesField(1, Buffer.concat([numberField(1, 2), author, dynamic]))
+  const item = parseDynamics(payload, UID)[0]
+  assert.equal(item.id, video.bvid)
+  assert.equal(item.exclusive, true)
+})
 test('route comparison attempts each protocol once and never adds credentials', async () => {
   let calls = 0, grpcCalls = 0
   const result = await runRoutes(async (url, options) => {

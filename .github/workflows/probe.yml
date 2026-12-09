@@ -22,6 +22,6 @@ jobs:
         with:
           node-version: '22'
       - name: Test response validation
-        run: node --test test/probe.test.mjs
+        run: node --test test/*.test.mjs
       - name: Read public uploads without Cookie
-        run: node scripts/probe.mjs
+        run: node scripts/routes.mjs

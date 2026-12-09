@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { bytesField, numberField, decodeFields, parseDynamics } from '../scripts/grpc.mjs'
+import { normalizeApp, normalizeWbi, runRoutes, signWbi } from '../scripts/routes.mjs'
+import { UID } from '../scripts/probe.mjs'
+
+const video = { bvid: 'BV1sskWzaEet', title: 'Target upload', ctime: 1796359764 }
+test('APP normalizer excludes live replays and non-video cards', () => {
+  const data = { code: 0, data: { item: [{ ...video, goto: 'av', author: '新雨_Paul' }, { ...video, goto: 'av', is_live_playback: true }, { ...video, goto: 'article' }] } }
+  assert.equal(normalizeApp(data).length, 1)
+  assert.throws(() => normalizeApp({ code: -400 }))
+})
+test('WBI normalizer requires the requested owner', () => {
+  const item = { ...video, mid: Number(UID), created: video.ctime }
+  assert.equal(normalizeWbi({ code: 0, data: { list: { vlist: [item, { ...item, mid: 123 }] } } }).length, 1)
+})
+test('public WBI signing is deterministic and rejects missing keys', () => {
+  const nav = { data: { wbi_img: { img_url: 'https://i0.hdslb.com/' + 'a'.repeat(32) + '.png', sub_url: 'https://i0.hdslb.com/' + 'b'.repeat(32) + '.png' } } }
+  assert.match(signWbi({ mid: UID }, nav, 1796359764000), /^mid=450057491&wts=1796359764&w_rid=[a-f0-9]{32}$/)
+  assert.throws(() => signWbi({}, {}))
+})
+test('protobuf decoder rejects truncated input and preserves 64-bit values', () => {
+  assert.equal(decodeFields(numberField(1, 9007199254740993n)).get(1)[0], 9007199254740993n)
+  assert.throws(() => decodeFields(Buffer.from([10, 8, 1])))
+})
+test('gRPC extraction excludes forwards, pinned cards and other authors', () => {
+  const card = (uid, type = 2, pinned = false) => {
+    const author = Buffer.concat([numberField(1, uid), bytesField(2, '12-04'), numberField(13, pinned ? 1 : 0)])
+    const archive = Buffer.concat([bytesField(1, video.title), bytesField(26, video.bvid)])
+    return bytesField(1, Buffer.concat([numberField(1, type), bytesField(3, bytesField(2, author)), bytesField(3, bytesField(5, bytesField(2, archive)))]))
+  }
+  const items = parseDynamics(Buffer.concat([card(UID, 1), card(123), card(UID, 2, true), card(UID)]), UID)
+  assert.equal(items.length, 1)
+  assert.equal(items[0].ownerUid, UID)
+})
+test('route comparison attempts each protocol once and never adds credentials', async () => {
+  let calls = 0, grpcCalls = 0
+  const result = await runRoutes(async (url, options) => {
+    calls++; assert.deepEqual(Object.keys(options.headers).sort(), ['Accept', 'Referer'])
+    return new Response('blocked', { status: 412 })
+  }, async () => { grpcCalls++; throw Error('gRPC blocked') })
+  assert.equal(result.passed, false)
+  assert.equal(calls, 2)
+  assert.equal(grpcCalls, 1)
+  assert.equal(result.routes.length, 3)
+})

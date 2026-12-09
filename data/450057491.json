@@ -3,8 +3,8 @@
   "uid": "450057491",
   "source": "github-actions-grpc",
   "authMode": "anonymous",
-  "fetchedAt": 1796792332801,
-  "verificationRun": "https://github.com/FenLynn/tv-bilibili-probe/actions/runs/48232487415",
+  "fetchedAt": 1796794628977,
+  "verificationRun": "https://github.com/FenLynn/tv-bilibili-probe/actions/runs/48237358874",
   "items": [
     {
       "kind": "video",
@@ -56,11 +56,75 @@
     },
     {
       "kind": "video",
+      "id": "BV1myh86kE58",
+      "name": "【线下交流·2026北京】过去一年做了多少视频？会不会更苏德战役？频道优化与发展方向",
+      "published": 1790167982,
+      "ownerUid": "450057491",
+      "exclusive": false
+    },
+    {
+      "kind": "video",
+      "id": "BV1xEe36bEN4",
+      "name": "【战藻录读解·8】鼠式运输开始；大和号险被鱼雷命中；进攻重心转移瓜岛",
+      "published": 1789653366,
+      "ownerUid": "450057491",
+      "exclusive": true
+    },
+    {
+      "kind": "video",
+      "id": "BV1RxYk6cEBA",
+      "name": "【直播回放】充电专属直播8月：比叡号沉没相关延伸",
+      "published": 1789376761,
+      "ownerUid": "450057491",
+      "exclusive": false
+    },
+    {
+      "kind": "video",
       "id": "BV17PbT6REe3",
       "name": "【瓜达尔卡纳尔海战·3】比叡重伤！是救，是沉，还是等？美军拿下日本战列舰首杀！",
       "published": 1788836400,
       "ownerUid": "450057491",
       "exclusive": false
+    },
+    {
+      "kind": "video",
+      "id": "BV1kSbi62EEc",
+      "name": "【战藻录读解·7】龙骧号沉没怪谁？该舰本来就是如此；一木支队的“精彩行动”",
+      "published": 1786972071,
+      "ownerUid": "450057491",
+      "exclusive": true
+    },
+    {
+      "kind": "video",
+      "id": "BV13vM96tEdE",
+      "name": "【直播回放】充电专属直播7月：频道AI使用话题+连麦",
+      "published": 1785743688,
+      "ownerUid": "450057491",
+      "exclusive": false
+    },
+    {
+      "kind": "video",
+      "id": "BV1pVGA65Ebw",
+      "name": "【互动】瓜岛更了三年还没更完？走出抑郁，我学会了“人要会打败仗”",
+      "published": 1785484127,
+      "ownerUid": "450057491",
+      "exclusive": false
+    },
+    {
+      "kind": "video",
+      "id": "BV1kTKU6sEy8",
+      "name": "【直播回放】充电专属直播六月：唠嗑儿+连麦",
+      "published": 1784535416,
+      "ownerUid": "450057491",
+      "exclusive": false
+    },
+    {
+      "kind": "video",
+      "id": "BV1TCKr62E8P",
+      "name": "【战藻录读解·6】瓜岛开战，日军胜券在握？“印度不得不依赖日本，这天并不远”",
+      "published": 1784465254,
+      "ownerUid": "450057491",
+      "exclusive": true
     },
     {
       "kind": "video",
@@ -80,6 +144,22 @@
     },
     {
       "kind": "video",
+      "id": "BV1YFjF6cE9i",
+      "name": "【战藻录读解·5】意大利向日军求援？被美国妇女打死的飞行员要如何晋升？",
+      "published": 1781754492,
+      "ownerUid": "450057491",
+      "exclusive": false
+    },
+    {
+      "kind": "video",
+      "id": "BV1hAEG6eECY",
+      "name": "【直播回放】充电专属直播五月：瓜岛29视频讨论；讨论“军史圈”的拉踩问题",
+      "published": 1780931559,
+      "ownerUid": "450057491",
+      "exclusive": false
+    },
+    {
+      "kind": "video",
       "id": "BV1TwVX6fEjR",
       "name": "【瓜达尔卡纳尔海战·1】：日军的“究极炮击计划”与“暴雨迷航”【瓜岛战役·29】",
       "published": 1780282800,
@@ -88,9 +168,49 @@
     },
     {
       "kind": "video",
+      "id": "BV1tm566YEpX",
+      "name": "【战藻录读解·4】日军为何在中途岛惨败？联合舰队参谋长的分析",
+      "published": 1778904000,
+      "ownerUid": "450057491",
+      "exclusive": false
+    },
+    {
+      "kind": "video",
+      "id": "BV1VQRSBPEVh",
+      "name": "【直播回放】充电专属直播四月：大和号相关内容",
+      "published": 1778299067,
+      "ownerUid": "450057491",
+      "exclusive": false
+    },
+    {
+      "kind": "video",
+      "id": "BV176dYB8Ez4",
+      "name": "【战藻录读解·3】中途岛惨败！我的同学山口多闻，与舰同沉...",
+      "published": 1776341382,
+      "ownerUid": "450057491",
+      "exclusive": false
+    },
+    {
+      "kind": "video",
+      "id": "BV1svDKBnEKf",
+      "name": "【直播回放】直播三月：中途岛战役相关，你喜欢的航母和战舰是？",
+      "published": 1775273791,
+      "ownerUid": "450057491",
+      "exclusive": false
+    },
+    {
+      "kind": "video",
       "id": "BV1WbX5B5EtZ",
       "name": "【瓜岛战役·28】日本陆军还想增兵？山本直呼没有船！哈尔西亲自视察瓜岛",
       "published": 1774756800,
+      "ownerUid": "450057491",
+      "exclusive": false
+    },
+    {
+      "kind": "video",
+      "id": "BV1z5wqzxE9L",
+      "name": "【战藻录读解·2】日军中途岛战役推演犯规？潜艇特攻悉尼，马达加斯加",
+      "published": 1773833394,
       "ownerUid": "450057491",
       "exclusive": false
     },
@@ -107,6 +227,14 @@
       "id": "BV1t1fFBZEnQ",
       "name": "【圣克鲁斯海战·7】：谁胜谁负？哈尔西的豪赌，南云的终局【瓜岛战役·27】",
       "published": 1771734064,
+      "ownerUid": "450057491",
+      "exclusive": false
+    },
+    {
+      "kind": "video",
+      "id": "BV1hrZtB3EPq",
+      "name": "【战藻录读解·1】杜立特东京空袭始末；中途岛战役初步研讨开启",
+      "published": 1771160577,
       "ownerUid": "450057491",
       "exclusive": false
     },

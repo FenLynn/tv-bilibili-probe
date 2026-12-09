@@ -79,24 +79,33 @@ export function parseDynamics(bytes, uid) {
 
 export function summarizeDynamics(bytes, uid) {
   const response = decodeFields(bytes), cards = (response.get(1) || []).filter(Buffer.isBuffer).map(decodeFields)
-  const types = {}, owners = new Set()
+  const types = {}, owners = new Set(), videoCards = []
   for (const card of cards) {
     const type = String(first(card, 1) ?? 'missing'); types[type] = (types[type] || 0) + 1
     for (const raw of card.get(3) || []) {
       const module = decodeFields(raw)
       if (module.has(2)) owners.add(String(first(message(module, 2), 1) ?? 'missing'))
     }
+    if (first(card, 1) === 2n) {
+      const modules = (card.get(3) || []).map(decodeFields)
+      const authorModule = modules.find(item => item.has(2)), dynamicModule = modules.find(item => item.has(5))
+      const author = authorModule ? message(authorModule, 2) : new Map()
+      const archive = dynamicModule ? message(message(dynamicModule, 5), 2) : new Map()
+      videoCards.push({ ownerUid: String(first(author, 1) ?? ''), pinned: String(first(author, 13) ?? ''), moduleFields: modules.map(item => [...item.keys()]), archiveFields: [...archive.keys()], title: text(archive, 1), bvid: text(archive, 26), aid: String(first(archive, 7) ?? '') })
+    }
   }
-  return { bytes: bytes.length, fields: [...response.keys()], cards: cards.length, types, authorUids: [...owners], requestedOwnerPresent: owners.has(uid) }
+  return { bytes: bytes.length, fields: [...response.keys()], cards: cards.length, types, authorUids: [...owners], requestedOwnerPresent: owners.has(uid), hasMore: first(response, 3) === 1n, videoCards }
 }
 
 export async function fetchDynamics(uid, diagnostics, { onPayload } = {}) {
-  const step = { stage: 'grpc-dynamics', cookieUsed: false, accessKeyUsed: false, certificateValidation: true }
-  diagnostics.push(step)
   const buvid = 'XX' + randomBytes(18).toString('hex').toUpperCase().slice(0, 35)
   const metadata = Buffer.concat([bytesField(2, 'android'), bytesField(3, 'phone'), numberField(4, 8030200), bytesField(5, 'bili'), bytesField(6, buvid), bytesField(7, 'android')])
   const device = Buffer.concat([numberField(2, 8030200), bytesField(3, buvid), bytesField(4, 'android'), bytesField(5, 'android'), bytesField(6, 'phone'), bytesField(7, 'bili')])
-  const request = numberField(1, uid), envelope = Buffer.alloc(5)
+  let cursor = ''
+  for (let page = 1; page <= 3; page++) {
+  const step = { stage: 'grpc-dynamics', page, cookieUsed: false, accessKeyUsed: false, certificateValidation: true }
+  diagnostics.push(step)
+  const request = Buffer.concat([numberField(1, uid), ...(cursor ? [bytesField(2, cursor)] : [])]), envelope = Buffer.alloc(5)
   envelope.writeUInt32BE(request.length, 1)
   const payload = await new Promise((resolve, reject) => {
     const session = connect('https://grpc.biliapi.net', { rejectUnauthorized: true })
@@ -139,6 +148,10 @@ export async function fetchDynamics(uid, diagnostics, { onPayload } = {}) {
   step.responseShape = summarizeDynamics(payload, uid)
   onPayload?.(payload)
   const items = parseDynamics(payload, uid)
-  if (!items.length) throw Error('No target-owned video dynamics returned')
-  return items
+  if (items.length) return items
+  const response = decodeFields(payload), next = text(response, 2)
+  if (first(response, 3) !== 1n || !next || next === cursor || next.length > 128) break
+  cursor = next
+  }
+  throw Error('No target-owned non-pinned video dynamics returned in at most three pages')
 }

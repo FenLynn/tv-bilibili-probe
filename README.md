@@ -1,5 +1,7 @@
 # B站匿名投稿读取实测
 
+> 本仓库已退役。采集代码、订阅清单、快照发布及新增投稿通知已迁入 [Push 的 B站模块](https://github.com/FenLynn/push/tree/main/bilibili)。旧工作流已停用，保留此仓库仅供追溯早期核验，不再接收 TV 的订阅修改或提供其当前数据源。
+
 为独立 TV 工作台采集多个 UP 主的公开投稿，不使用 B站 Cookie、账号密钥或 NAS。预置新雨_Paul（UID `450057491`），其他作者由 `subscriptions.json` 的 UID 清单控制。
 
 在 Actions 中手动运行 **Anonymous Bilibili probe** 可比较 APP 投稿、匿名 WBI 和 gRPC 视频动态。gRPC 最多读取三页，并核对最多十二个视频的作者与精确发布日期；没有自动重试。

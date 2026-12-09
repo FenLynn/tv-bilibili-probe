@@ -1,0 +1,27 @@
+name: Anonymous Bilibili probe
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: anonymous-bilibili-probe
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test response validation
+        run: node --test test/probe.test.mjs
+      - name: Read public uploads without Cookie
+        run: node scripts/probe.mjs

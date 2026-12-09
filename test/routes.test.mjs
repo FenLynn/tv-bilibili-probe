@@ -84,3 +84,13 @@ test('gRPC refuses a foreign detail owner even if the dynamic card matches', asy
   assert.equal(result.passed, false)
   assert.match(result.routes[0].skipped[0].error, /does not confirm/)
 })
+
+test('collection backfill reserves room for more than one recent series',async()=>{
+  const seeds=[{id:video.bvid,name:'Series A',ownerUid:UID},{id:'BV1upsA6HEwR',name:'Series B',ownerUid:UID}]
+  const series=prefix=>Array.from({length:20},(_,i)=>({id:'BV1Qh411'+prefix+String.fromCharCode(65+i)+'a',name:'Related',ownerUid:UID}))
+  const first=series('A'),second=series('B')
+  const result=await runRoutes(async()=>{throw Error('Web must not be called')},async()=>seeds.map(v=>({...v})),'grpc',async id=>({code:0,data:{bvid:id,title:id,pubdate:video.ctime,owner:{mid:UID,name:'Public author'},collection:id===seeds[0].id?first:id===seeds[1].id?second:[]}}))
+  assert.equal(result.passed,true)
+  const ids=new Set(result.routes[0].items.map(v=>v.id))
+  assert.ok(ids.has(first.at(-1).id));assert.ok(ids.has(second.at(-1).id));assert.ok(ids.size<=30)
+})

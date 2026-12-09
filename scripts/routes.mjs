@@ -69,7 +69,7 @@ export async function runRoutes(fetcher = fetch, grpcFetcher = fetchDynamics, ro
           item.name = detail.data.title || item.name
           details.set(item.id, Promise.resolve(detail))
           verified.push(item)
-          for(const related of (detail.data.collection||[]).slice(-30).reverse()){
+          for(const related of (detail.data.collection||[]).slice(-10).reverse()){
             if(items.length>=30)break
             if(related.ownerUid===UID&&!queued.has(related.id)){queued.add(related.id);items.push(related)}
           }

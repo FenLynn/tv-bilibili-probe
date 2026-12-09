@@ -57,6 +57,7 @@ export async function runRoutes(fetcher = fetch, grpcFetcher = fetchDynamics, ro
         // A pinned video can be older than an ordinary card: use verified dates,
         // and never fabricate publication dates from relative display labels.
         const verified = [], started = Date.now()
+        const queued = new Set(items.map(item=>item.id))
         route.skipped = []
         for (const item of items) {
           if (Date.now() - started > 120000) { route.partial = true; break }
@@ -68,6 +69,10 @@ export async function runRoutes(fetcher = fetch, grpcFetcher = fetchDynamics, ro
           item.name = detail.data.title || item.name
           details.set(item.id, Promise.resolve(detail))
           verified.push(item)
+          for(const related of (detail.data.collection||[]).slice(-30).reverse()){
+            if(items.length>=30)break
+            if(related.ownerUid===UID&&!queued.has(related.id)){queued.add(related.id);items.push(related)}
+          }
           } catch (error) { route.skipped.push({ id: item.id, error: error.message }); route.partial = true }
         }
         if (!verified.length) throw Error('No video metadata could be independently verified')

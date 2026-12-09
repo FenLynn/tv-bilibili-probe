@@ -151,6 +151,7 @@ async function requestGrpc(path, request, step, requestHeaders = anonymousHeader
 
 export async function fetchDynamics(uid, diagnostics, { onPayload, maxPages = 8, target = 30 } = {}) {
   let cursor = ''
+  const emptyRetried = new Set()
   let hasMore = false, pages = 0
   const headers = anonymousHeaders(), collected = new Map()
   for (let page = 1; page <= Math.min(8, maxPages); page++) {
@@ -158,6 +159,8 @@ export async function fetchDynamics(uid, diagnostics, { onPayload, maxPages = 8,
     diagnostics.push(step)
     const request = Buffer.concat([numberField(1, uid), numberField(5, page), ...(cursor ? [bytesField(2, cursor)] : [])])
     const payload = await requestGrpc('/bilibili.app.dynamic.v2.Dynamic/DynSpace', request, step, headers)
+    if(!payload.length&&!emptyRetried.has(page)){emptyRetried.add(page);step.emptyResponse=true;await new Promise(resolve=>setTimeout(resolve,2000));page--;continue}
+    if(!payload.length){step.emptyResponse=true;break}
     pages = page
     step.responseShape = summarizeDynamics(payload, uid)
     onPayload?.(payload)
@@ -178,7 +181,16 @@ export async function fetchDynamics(uid, diagnostics, { onPayload, maxPages = 8,
 export function parseVideoDetails(payload) {
   const response = decodeFields(payload), arc = message(response, 1), author = message(arc, 22)
   const aid = first(arc, 1)
-  return { code: 0, data: { bvid: text(response, 14) || (aid ? aidToBvid(aid) : ''), aid: String(aid || ''), title: text(arc, 7), pubdate: Number(first(arc, 8) || 0n), owner: { mid: String(first(author, 1) || ''), name: text(author, 2) } } }
+  const owner = { mid: String(first(author, 1) || ''), name: text(author, 2) }, collection=[]
+  for(const rawSection of message(response,24).get(5)||[]){
+    for(const rawEpisode of decodeFields(rawSection).get(4)||[]){
+      const episode=decodeFields(rawEpisode),episodeOwner=message(episode,10),episodeAid=first(episode,2)
+      if(String(first(episodeOwner,1)||'')!==owner.mid)continue
+      const id=text(episode,9)||(episodeAid?aidToBvid(episodeAid):'')
+      if(/^BV[0-9A-Za-z]{10}$/.test(id))collection.push({id,name:text(episode,4),ownerUid:owner.mid,exclusive:first(episode,13)===1n||first(episode,14)===1n})
+    }
+  }
+  return { code: 0, data: { bvid: text(response, 14) || (aid ? aidToBvid(aid) : ''), aid: String(aid || ''), title: text(arc, 7), pubdate: Number(first(arc, 8) || 0n), owner, collection } }
 }
 
 export async function fetchVideoDetails(id, diagnostics) {

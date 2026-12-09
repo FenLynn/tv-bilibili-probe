@@ -22,6 +22,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   try {
     const file = `data/${UID}.json`, previous = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null
     const result = await runRoutes(fetch, fetchDynamics, 'grpc')
+    console.log('PROBE_RESULT=' + JSON.stringify(result))
     const snapshot = buildSnapshot(result, previous, Date.now(), process.env.GITHUB_RUN_ID || '')
     mkdirSync('data', { recursive: true })
     writeFileSync(file, JSON.stringify(snapshot, null, 2) + '\n')

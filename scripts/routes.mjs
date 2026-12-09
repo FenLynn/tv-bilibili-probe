@@ -31,8 +31,10 @@ export function normalizeWbi(data) {
   return items.sort((a, b) => b.published - a.published).slice(0, 12)
 }
 
-export async function runRoutes(fetcher = fetch, grpcFetcher = fetchDynamics, routeName = 'all', detailFetcher = fetchVideoDetails) {
-  const result = { checkedAt: new Date().toISOString(), runtime: process.env.GITHUB_ACTIONS === 'true' ? 'github-actions' : 'local', uid: UID, cookieUsed: false, accessKeyUsed: false, passed: false, routes: [] }
+export async function runRoutes(fetcher = fetch, grpcFetcher = fetchDynamics, routeName = 'all', detailFetcher = fetchVideoDetails,uid=UID) {
+  if(!/^[1-9]\d{0,19}$/.test(uid))throw Error('Invalid owner UID')
+  if(uid!==UID&&routeName!=='grpc')throw Error('Additional owners use only the verified anonymous gRPC route')
+  const result = { checkedAt: new Date().toISOString(), runtime: process.env.GITHUB_ACTIONS === 'true' ? 'github-actions' : 'local', uid, cookieUsed: false, accessKeyUsed: false, passed: false, routes: [] }
   const details = new Map()
   const routes = [
     ['app-cursor', async diagnostics => normalizeApp(await readJson(`https://app.biliapi.com/x/v2/space/archive/cursor?vmid=${UID}&order=pubdate&ps=12&mobi_app=web&platform=web`, 'app-cursor', diagnostics, fetcher))],
@@ -41,7 +43,7 @@ export async function runRoutes(fetcher = fetch, grpcFetcher = fetchDynamics, ro
       const query = signWbi({ mid: UID, pn: '1', ps: '12', order: 'pubdate', platform: 'web' }, nav)
       return normalizeWbi(await readJson('https://api.bilibili.com/x/space/wbi/arc/search?' + query, 'wbi-archives', diagnostics, fetcher))
     }],
-    ['grpc-video-dynamics', diagnostics => grpcFetcher(UID, diagnostics)]
+    ['grpc-video-dynamics', diagnostics => grpcFetcher(uid, diagnostics,uid===UID?{}:{maxPages:4,target:12})]
   ]
   if (!['all', 'grpc'].includes(routeName)) throw Error('Unsupported route selection')
   for (const [name, collect] of routes.filter(([name]) => routeName === 'all' || name === 'grpc-video-dynamics')) {
@@ -63,7 +65,7 @@ export async function runRoutes(fetcher = fetch, grpcFetcher = fetchDynamics, ro
           if (Date.now() - started > 120000) { route.partial = true; break }
           try {
           const detail = await detailFetcher(item.id, route.diagnostics)
-          verifyOwner(detail, { id: item.id, published: detail.data?.pubdate })
+          verifyOwner(detail, { id: item.id, published: detail.data?.pubdate },uid)
           if (!Number.isSafeInteger(detail.data.pubdate) || detail.data.pubdate <= 0 || detail.data.pubdate * 1000 > Date.now() + 300000) throw Error('Invalid gRPC video publication time')
           item.published = detail.data.pubdate
           item.name = detail.data.title || item.name
@@ -71,7 +73,7 @@ export async function runRoutes(fetcher = fetch, grpcFetcher = fetchDynamics, ro
           verified.push(item)
           for(const related of (detail.data.collection||[]).slice(-10).reverse()){
             if(items.length>=30)break
-            if(related.ownerUid===UID&&!queued.has(related.id)){queued.add(related.id);items.push(related)}
+            if(related.ownerUid===uid&&!queued.has(related.id)){queued.add(related.id);items.push(related)}
           }
           } catch (error) { route.skipped.push({ id: item.id, error: error.message }); route.partial = true }
         }
@@ -84,8 +86,8 @@ export async function runRoutes(fetcher = fetch, grpcFetcher = fetchDynamics, ro
       if (!details.has(latest.id)) details.set(latest.id, readJson(`https://api.bilibili.com/x/web-interface/wbi/view?bvid=${latest.id}`, 'latest-owner-and-date', route.diagnostics, fetcher))
       const detail = await details.get(latest.id)
       const published = latest.published ?? detail.data?.pubdate
-      if (!Number.isSafeInteger(published) || published < 1796359764 || published * 1000 > Date.now() + 300000) throw Error('Latest date could not be confirmed')
-      route.ownerVerification = verifyOwner(detail, { id: latest.id, published })
+      if (!Number.isSafeInteger(published) || published<=0 || uid===UID&&published < 1796359764 || published * 1000 > Date.now() + 300000) throw Error('Latest date could not be confirmed')
+      route.ownerVerification = verifyOwner(detail, { id: latest.id, published },uid)
       route.passed = true
     } catch (error) { route.error = error.message }
   }

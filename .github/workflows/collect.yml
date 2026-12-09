@@ -3,6 +3,10 @@ name: Collect public uploads
 on:
   workflow_dispatch:
     inputs:
+      uids:
+        description: Optional comma-separated UP UIDs; empty collects current subscriptions
+        type: string
+        default: ''
       publish_saved_snapshot:
         description: Verify publishing with the existing verified snapshot, without a Bilibili request
         type: boolean
@@ -18,9 +22,34 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    outputs:
+      uids: ${{ steps.list.outputs.uids }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - id: list
+        env:
+          REQUESTED_UIDS: ${{ inputs.uids }}
+        run: node scripts/subscriptions.mjs
   collect:
+    needs: prepare
+    if: needs.prepare.outputs.uids != '[]'
     runs-on: macos-15
     timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        uid: ${{ fromJSON(needs.prepare.outputs.uids) }}
+    env:
+      COLLECT_UID: ${{ matrix.uid }}
     steps:
       - uses: actions/checkout@v4
         with:

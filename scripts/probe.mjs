@@ -19,9 +19,9 @@ export function normalizeArchives(data, now = Date.now()) {
   return items.slice(0, 12)
 }
 
-export function verifyOwner(data, item) {
-  if (data?.code !== 0 || String(data.data?.owner?.mid) !== UID || data.data?.bvid !== item.id || data.data?.pubdate !== item.published) throw Error('Video detail does not confirm the owner, ID and publication time')
-  return { uid: UID, name: data.data.owner.name, videoId: item.id, published: item.published }
+export function verifyOwner(data, item,uid=UID) {
+  if (data?.code !== 0 || String(data.data?.owner?.mid) !== uid || data.data?.bvid !== item.id || data.data?.pubdate !== item.published) throw Error('Video detail does not confirm the owner, ID and publication time')
+  return { uid, name: data.data.owner.name, videoId: item.id, published: item.published }
 }
 
 export async function readJson(url, stage, diagnostics, fetcher = fetch) {
